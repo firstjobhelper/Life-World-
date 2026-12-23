@@ -144,6 +144,12 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 
 .msg:empty{display:none}
 
+.shiftbox{margin:12px 16px 0;padding:14px;border-radius:var(--r);background:var(--panel);border:1px solid var(--line)}
+.shiftbox .row2{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.shiftbox .row2 b{font-size:17px}
+.shiftbox p{margin-top:6px}
+.scene svg{touch-action:pan-y}
+
 </style>
 </head>
 <body>
@@ -194,14 +200,7 @@ input[type=range]{width:100%;accent-color:var(--gold)}
       <div class="bar"><div class="lab" id="xLab"></div><div class="track"><div class="fill x" id="xBar"></div></div></div>
     </div>
     <div class="msg" id="msg"></div>
-    <div class="acts">
-      <button class="act" data-act="openWork"><b>Work</b><span>Earn money and level up</span></button>
-      <button class="act" data-act="openEat"><b>Food</b><span>Buy something to eat</span></button>
-      <button class="act" data-act="wardrobe"><b>Wardrobe</b><span>Hair, clothes, shoes</span></button>
-      <button class="act" data-act="openHome"><b>Home</b><span>Buy a better place</span></button>
-      <button class="act" id="actSoup" data-act="soup"><b>Soup kitchen</b><span id="soupSub"></span></button>
-      <button class="act" data-act="town"><b>Town</b><span>Real players · coming soon</span></button>
-    </div>
+    <div id="panel"></div>
     <div class="soon"><b>Coming next:</b> chat and voice with real players, shops, offices, love, marriage and children.</div>
   </section>
 
@@ -779,6 +778,170 @@ function headwear(L,c){
   return s;
 }
 
+'use strict';
+/* ===== Life World: walking town (the character really walks to work and back) ===== */
+const T={W:2150,VW:360,VH:262,GY:232,SC:.357,SPEED:130};
+const PLACES={
+  home:{x:105},soup:{x:420,n:'SOUP KITCHEN'},stall:{x:620,n:'FOOD STALL'},warehouse:{x:860,n:'WAREHOUSE'},
+  restaurant:{x:1100,n:'RESTAURANT'},shop:{x:1340,n:'SHOP'},school:{x:1580,n:'SCHOOL'},office:{x:1820,n:'OFFICE'},tower:{x:2040,n:'COMPANY TOWER'}};
+const WK={px:PLACES.home.x,target:null,onArrive:null,phase:0,working:false,last:0,refs:{},noSwing:false,cxL:86,cxR:114,hungry:false};
+
+function todInfo(){
+  const hr=new Date().getHours();const tod=(hr>=6&&hr<17)?'day':(hr>=17&&hr<19)?'eve':'night';
+  return{tod,sky:{day:['#7fb4d8','#cfe3ee'],eve:['#2c2a48','#e08a52'],night:['#080a14','#1b2440']}[tod],
+    lit:tod==='day'?'#a9c7d6':'#ffd27a',ground:tod==='day'?'#566f40':tod==='eve'?'#40402e':'#1a241c',
+    hill:tod==='day'?'#6f9a6a':tod==='eve'?'#4a4a48':'#1c2a2a'};
+}
+const GY=T.GY;
+const R=(x,y,w,h,f,ex)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" ${ex||''}/>`;
+const TX=(x,y,t,sz,f)=>`<text x="${x}" y="${y}" font-size="${sz||10}" font-family="system-ui,sans-serif" font-weight="700" fill="${f||'#fff'}" text-anchor="middle">${t}</text>`;
+const WIN=(x,y,w,h,l)=>R(x,y,w,h,l,'stroke="#0007" stroke-width="1"');
+function sign(x,y,w,t,bg){return R(x-w/2,y,w,16,bg||'#24272d','rx="3"')+TX(x,y+12,t,10.5,'#f0e6c8');}
+function stripes(x,y,w,h,c1,c2,n){let s='';const sw=w/n;for(let i=0;i<n;i++)s+=R(x+i*sw,y,sw+.5,h,i%2?c2:c1);return s;}
+
+function building(k,x,lit){
+  const g=GY;let s='';
+  if(k==='warehouse'){
+    s+=R(x-80,g-120,160,120,'#7d838c')+R(x-86,g-128,172,10,'#5c626b')+R(x-30,g-76,60,76,'#5a606a');
+    for(let i=0;i<7;i++)s+=R(x-30,g-76+i*11,60,1.4,'#0004');
+    s+=WIN(x-70,g-98,22,16,lit)+WIN(x+48,g-98,22,16,lit)+sign(x,g-116,100,'WAREHOUSE');}
+  if(k==='restaurant'){
+    s+=R(x-65,g-115,130,115,'#a85a43')+stripes(x-70,g-84,140,16,'#c9392f','#f1eee8',8)+WIN(x-56,g-62,36,32,lit)+R(x+16,g-62,30,62,'#3a2418')+sign(x,g-110,104,'RESTAURANT');}
+  if(k==='shop'){
+    s+=R(x-65,g-108,130,108,'#4a74a8')+stripes(x-70,g-80,140,15,'#2f5a8c','#f1eee8',8)+WIN(x-56,g-60,40,30,lit)+R(x-52,g-48,8,10,'#c9392f')+R(x-40,g-48,8,10,'#d6b04a')+R(x-28,g-48,8,10,'#4f9a5a')+R(x+22,g-60,28,60,'#24364a')+sign(x,g-104,60,'SHOP');}
+  if(k==='school'){
+    s+=R(x-85,g-125,170,125,'#d9b25c')+R(x-91,g-133,182,10,'#9a7a30')+[-66,-36,22,52].map(o=>WIN(x+o,g-104,20,22,lit)).join('')+R(x-14,g-56,28,56,'#6b4a2a')+`<path d="M${x+60},${g-133} L${x+60},${g-176}" stroke="#ddd" stroke-width="2"/><polygon points="${x+60},${g-176} ${x+84},${g-169} ${x+60},${g-162}" fill="#c9392f"/>`+sign(x,g-122,70,'SCHOOL');}
+  if(k==='office'){
+    s+=R(x-70,g-190,140,190,'#6b8fa8');
+    for(let r=0;r<8;r++)for(let c=0;c<5;c++)s+=WIN(x-60+c*25,g-180+r*20,18,13,((r*3+c*7)%5===0)?lit:'#9fc3d8');
+    s+=R(x-16,g-38,32,38,'#243746')+sign(x,g-58,70,'OFFICE');}
+  if(k==='tower'){
+    s+=R(x-60,g-232,120,232,'#2f4a63');
+    for(let r=0;r<12;r++)for(let c=0;c<5;c++)s+=WIN(x-50+c*21,g-224+r*17,14,10,((r*5+c*3)%4===0)?lit:'#6f94ae');
+    s+=`<path d="M${x},${g-232} L${x},${g-256}" stroke="#bbb" stroke-width="2"/>`+R(x-16,g-34,32,34,'#1b2c3c')+sign(x,g-54,102,'COMPANY TOWER','#1a1a22');}
+  if(k==='stall'){
+    s+=R(x-46,g-72,4,72,'#6b4a2a')+R(x+42,g-72,4,72,'#6b4a2a')+stripes(x-54,g-92,108,18,'#d6b04a','#c9392f',8)+R(x-46,g-34,92,34,'#8a5a2c')+R(x-48,g-38,96,5,'#a07a50')
+     +`<ellipse cx="${x-20}" cy="${g-44}" rx="14" ry="8" fill="#2a2d33"/><ellipse cx="${x+18}" cy="${g-43}" rx="12" ry="7" fill="#6b6f78"/>`+TX(x,g-78,'FOOD STALL',9.5,'#fff');}
+  if(k==='soup'){
+    s+=R(x-60,g-80,120,80,'#a88f68')+R(x-66,g-88,132,9,'#6b5a3c')+R(x-14,g-50,28,50,'#4a3a22')+`<circle cx="${x-38}" cy="${g-44}" r="12" fill="#2a2d33"/><rect x="${x-50}" y="${g-56}" width="24" height="5" fill="#555"/>`+WIN(x+26,g-62,22,20,lit)+sign(x,g-84,100,'SOUP KITCHEN');}
+  return s;
+}
+function homeArt(hm,tod,lit){
+  const wall=['#7a5a3c','#9a9da2','#a09484','#9a5a44','#e9e3d6','#d8c9a6'][hm];let home='';
+  if(hm===0)home=`<polygon points="150,150 215,86 280,150" fill="#8a6a3a"/><rect x="160" y="150" width="110" height="94" fill="${wall}"/><rect x="198" y="188" width="26" height="56" fill="#2a1d12"/><rect x="236" y="170" width="18" height="18" fill="${lit}"/><path d="M150,150 L215,86 L280,150" stroke="#5a4222" stroke-width="3" fill="none"/>`;
+  if(hm===1)home=`<rect x="150" y="130" width="140" height="114" fill="${wall}"/><rect x="144" y="124" width="152" height="10" fill="#6c6f75"/><rect x="200" y="184" width="28" height="60" fill="#34312d"/><rect x="246" y="156" width="30" height="26" fill="${lit}"/><rect x="162" y="160" width="26" height="14" fill="#cfd2d6"/>`;
+  if(hm===2){home=`<rect x="140" y="76" width="160" height="168" fill="${wall}"/>`;for(let r=0;r<3;r++)for(let c=0;c<3;c++)home+=`<rect x="${156+c*44}" y="${92+r*48}" width="26" height="28" fill="${(r+c)%2?lit:'#6a7a86'}"/>`;home+=`<rect x="206" y="208" width="26" height="36" fill="#3a352f"/>`;}
+  if(hm===3)home=`<polygon points="136,134 220,72 304,134" fill="#8a2f26"/><rect x="150" y="134" width="140" height="110" fill="${wall}"/><rect x="204" y="180" width="30" height="64" fill="#3a2a1e"/><rect x="164" y="156" width="28" height="28" fill="${lit}"/><rect x="250" y="156" width="28" height="28" fill="${lit}"/><rect x="140" y="236" width="160" height="8" fill="#5a3a22"/>`;
+  if(hm===4)home=`<rect x="130" y="110" width="190" height="134" fill="${wall}"/><rect x="120" y="102" width="210" height="12" fill="#3a3d44"/><rect x="146" y="128" width="90" height="70" fill="${tod==='day'?'#7fb0c8':'#f2c660'}" opacity=".85"/><rect x="252" y="140" width="52" height="104" fill="#caa86a"/><rect x="120" y="236" width="210" height="14" fill="#3f86b8"/><rect x="316" y="150" width="6" height="94" fill="#5a4222"/><circle cx="320" cy="146" r="22" fill="#3f6f3a"/>`;
+  if(hm===5){home=`<rect x="120" y="100" width="230" height="144" fill="${wall}"/><polygon points="120,100 235,52 350,100" fill="#a8845a"/><rect x="215" y="120" width="40" height="124" fill="#c9b78a"/>`;for(let i=0;i<5;i++)home+=`<rect x="${132+i*18}" y="116" width="8" height="128" fill="#f4eee0"/><rect x="${262+i*18}" y="116" width="8" height="128" fill="#f4eee0"/>`;home+=`<rect x="226" y="176" width="18" height="68" fill="#3a2a1e"/>`;for(let r=0;r<2;r++)home+=`<rect x="150" y="${130+r*44}" width="18" height="24" fill="${lit}"/><rect x="300" y="${130+r*44}" width="18" height="24" fill="${lit}"/>`;}
+  return `<g transform="translate(200 ${GY}) scale(1.12) translate(-235 -244)">${home}</g>`;
+}
+function prop(t,x){
+  const g=GY;
+  switch(t){
+   case 'crates':return R(x-26,g-22,24,22,'#a9783f','stroke="#6b4a24"')+R(x-2,g-18,20,18,'#b8874a','stroke="#6b4a24"')+R(x-14,g-44,24,22,'#9a6c38','stroke="#6b4a24"');
+   case 'truck':return R(x-42,g-50,60,46,'#c9c6bf')+R(x+18,g-38,28,34,'#c9392f')+R(x+26,g-34,14,12,'#9fc3d8')+`<circle cx="${x-22}" cy="${g-4}" r="8" fill="#1c1c20"/><circle cx="${x+32}" cy="${g-4}" r="8" fill="#1c1c20"/>`;
+   case 'parcel':return R(x-14,g-16,28,16,'#c19a62','stroke="#6b4a24"')+R(x-8,g-30,18,14,'#d1ab74','stroke="#6b4a24"');
+   case 'house':return `<polygon points="${x-24},${g-38} ${x},${g-62} ${x+24},${g-38}" fill="#8a3b2a"/>`+R(x-20,g-38,40,38,'#e0d2b4')+R(x-5,g-22,10,22,'#4a3020')+R(x+8,g-32,8,8,'#9fc3d8');
+   case 'sink':return R(x-26,g-34,52,34,'#8d939b')+R(x-20,g-40,40,7,'#4f86b8')+R(x-2,g-56,4,18,'#c9c6bf')+R(x-2,g-58,12,4,'#c9c6bf');
+   case 'plates':return R(x-28,g-30,56,30,'#7a5a3c')+[0,1,2,3,4].map(i=>R(x-15,g-34-i*4,30,3,'#f1eee8')).join('');
+   case 'shelf':return R(x-28,g-70,56,70,'#6b4a2a')+[0,1,2].map(i=>R(x-24,g-58+i*22,48,3,'#4a3020')+R(x-20,g-70+i*22,9,12,'#c9392f')+R(x-6,g-70+i*22,9,12,'#d6b04a')+R(x+8,g-70+i*22,9,12,'#4f9a5a')).join('');
+   case 'counter':return R(x-30,g-34,60,34,'#7a5a3c')+R(x-33,g-39,66,6,'#a07a50')+R(x+4,g-54,18,15,'#3a3d44')+R(x+7,g-51,12,6,'#7fb0c8');
+   case 'stove':return R(x-26,g-34,52,34,'#6b6f78')+R(x-14,g-50,28,16,'#2a2d33')+`<path d="M${x-6},${g-56} q-3,-6 0,-10 M${x+4},${g-56} q-3,-6 0,-10" stroke="#ddd" stroke-width="1.5" fill="none" opacity=".7"/>`;
+   case 'table':return R(x-32,g-28,64,6,'#8a5a2c')+R(x-28,g-22,4,22,'#6b4a2a')+R(x+24,g-22,4,22,'#6b4a2a')+`<ellipse cx="${x-12}" cy="${g-31}" rx="8" ry="3" fill="#f1eee8"/><ellipse cx="${x+12}" cy="${g-31}" rx="8" ry="3" fill="#f1eee8"/>`;
+   case 'files':return R(x-20,g-60,40,60,'#6e7480')+[0,1,2].map(i=>R(x-16,g-54+i*18,32,13,'#8d939b')+R(x-4,g-49+i*18,8,3,'#333')).join('');
+   case 'desk':return R(x-34,g-32,68,6,'#7a5a3c')+R(x-30,g-26,5,26,'#5a4028')+R(x+25,g-26,5,26,'#5a4028')+R(x-10,g-56,26,18,'#222')+R(x-8,g-54,22,13,'#4f86b8')+R(x,g-38,6,6,'#444');
+   case 'board':return R(x-32,g-78,64,42,'#2f4a3a','stroke="#6b4a2a" stroke-width="3"')+`<path d="M${x-22},${g-64} L${x+10},${g-64} M${x-22},${g-54} L${x+20},${g-54} M${x-22},${g-44} L${x-2},${g-44}" stroke="#eee" stroke-width="1.6" opacity=".8"/>`+R(x-32,g-36,64,4,'#6b4a2a');
+   case 'meeting':return R(x-36,g-28,72,6,'#6b4a2a')+R(x-32,g-22,5,22,'#4a3020')+R(x+27,g-22,5,22,'#4a3020')+[-26,-9,9,26].map(o=>`<circle cx="${x+o}" cy="${g-46}" r="6" fill="#d9a77f"/>`+R(x+o-6,g-40,12,12,'#3b3f48')).join('');
+  }
+  return'';
+}
+function mark(x,n){return `<g transform="translate(${x} ${GY-100})"><g><path d="M-8,0 L8,0 L0,13Z" fill="#f0c778" stroke="#6b4a1c" stroke-width="1"/><animateTransform attributeName="transform" type="translate" values="0 0;0 7;0 0" dur="0.9s" repeatCount="indefinite"/></g>${TX(0,-6,n,12,'#f0c778')}</g>`;}
+
+function walkerSVG(look){
+  const B=LW.builds[look.build]||LW.builds[1];
+  WK.noSwing=!!(LW.bottoms[look.bottom].skirt||LW.tops[look.top].y>232);
+  WK.cxL=100-B.hw*.5;WK.cxR=100+B.hw*.5;
+  const defs=`<g id="chr">${LW.renderInner(look)}</g><clipPath id="cUp"><rect x="-60" y="-20" width="320" height="246"/></clipPath><clipPath id="cL"><rect x="-60" y="222" width="160" height="140"/></clipPath><clipPath id="cR"><rect x="100" y="222" width="160" height="140"/></clipPath>`;
+  const body=WK.noSwing?`<g id="wB"><use href="#chr"/></g>`:`<g id="wB"><use href="#chr" clip-path="url(#cUp)"/></g><g id="wL"><use href="#chr" clip-path="url(#cL)"/></g><g id="wR"><use href="#chr" clip-path="url(#cR)"/></g>`;
+  return{defs,body};
+}
+
+function townSVG(look,homeIdx,job){
+  const ti=todInfo();const lit=ti.lit;
+  const wk=walkerSVG(look);
+  let hills='M0,232 ';for(let x=0;x<=T.W;x+=30){hills+=`L${x},${(176-16*Math.sin(x/170)-9*Math.sin(x/57+1)).toFixed(1)} `;}hills+=`L${T.W},232Z`;
+  const stars=ti.tod==='night'?Array.from({length:60},(_,i)=>`<circle cx="${(i*131)%T.W}" cy="${(i*37)%120}" r="1.1" fill="#fff" opacity=".7"/>`).join(''):'';
+  let s=`<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${ti.sky[0]}"/><stop offset="1" stop-color="${ti.sky[1]}"/></linearGradient>${wk.defs}</defs>`;
+  s+=`<rect x="0" y="0" width="${T.W}" height="${T.VH}" fill="url(#sky)"/>${stars}`;
+  s+=ti.tod==='day'?`<circle id="sun" cx="52" cy="46" r="20" fill="#ffe9a8"/>`:ti.tod==='eve'?`<circle id="sun" cx="60" cy="150" r="26" fill="#f6b46a"/>`:`<circle id="sun" cx="300" cy="44" r="14" fill="#e8ecf4"/>`;
+  s+=`<path d="${hills}" fill="${ti.hill}"/>`;
+  s+=`<rect x="0" y="${GY}" width="${T.W}" height="${T.VH-GY}" fill="${ti.ground}"/><rect x="0" y="${GY}" width="${T.W}" height="7" fill="#8a8680" opacity=".55"/><rect x="0" y="${GY+7}" width="${T.W}" height="3" fill="#0003"/>`;
+  for(let x=10;x<T.W;x+=46)s+=R(x,GY+24,24,2.5,'#d8d2b8','opacity=".5"');
+  s+=homeArt(homeIdx,ti.tod,lit);
+  Object.keys(PLACES).forEach(k=>{if(k==='home')return;const kk=k==='soup'?'soup':k==='stall'?'stall':k;s+=building(kk,PLACES[k].x,lit);});
+  [320,730,980,1220,1460,1700,1930].forEach(x=>{s+=R(x-1.5,GY-62,3,62,'#44464c')+`<circle cx="${x}" cy="${GY-64}" r="5" fill="${ti.tod==='day'?'#ddd':'#ffe39a'}"/>`;});
+  [250,520,760,1480].forEach(x=>{s+=R(x-2,GY-20,4,20,'#5a4028')+`<circle cx="${x}" cy="${GY-30}" r="15" fill="#3f6f3a"/><circle cx="${x-8}" cy="${GY-24}" r="10" fill="#4a7e44"/>`;});
+  let marks='';
+  if(job){
+    const pl=PLACES[job.pl];const d=job.d||[-70,70];
+    s+=prop(job.A[1],pl.x+d[0])+prop(job.B[1],pl.x+d[1]);
+    marks=mark(pl.x+d[0],'1')+mark(pl.x+d[1],'2');
+  }
+  s+=`<g id="marks">${marks}</g>`;
+  if(ti.tod==='night')s+=`<rect x="0" y="0" width="${T.W}" height="${T.VH}" fill="#070a24" opacity=".32"/>`;
+  if(ti.tod==='eve')s+=`<rect x="0" y="0" width="${T.W}" height="${T.VH}" fill="#ff7a30" opacity=".10"/>`;
+  s+=`<g id="walker">${wk.body}</g>`;
+  return s;
+}
+function townInit(){
+  if(!S||!S.created)return;
+  const el=$('#scene');
+  el.innerHTML=`<svg id="townsvg" viewBox="0 0 ${T.VW} ${T.VH}" xmlns="http://www.w3.org/2000/svg">${townSVG(S.look,S.home,typeof G!=='undefined'&&G.mode==='shift'?G.job:null)}</svg>`;
+  const q=id=>el.querySelector('#'+id);
+  WK.refs={svg:q('townsvg'),walker:q('walker'),wB:q('wB'),wL:q('wL'),wR:q('wR'),sun:q('sun')};
+  poseWalker(false);
+}
+function poseWalker(walking){
+  const r=WK.refs;if(!r.svg)return;
+  const sc=T.SC;
+  const ph=WK.phase;
+  const ang=walking?13*Math.sin(ph):0;
+  const bob=walking?-Math.abs(Math.sin(ph))*6:(WK.working?-Math.abs(Math.sin(ph))*4:0);
+  const sway=walking?1.6*Math.sin(ph):(WK.working?3*Math.sin(ph):0);
+  r.walker.setAttribute('transform',`translate(${(WK.px-100*sc).toFixed(2)} ${(GY-346*sc).toFixed(2)}) scale(${sc})`);
+  r.wB.setAttribute('transform',`translate(0 ${bob.toFixed(2)}) rotate(${sway.toFixed(2)} 100 346)`);
+  if(r.wL){
+    const s=Math.sin(ph),lf=walking?Math.max(0,s):0,rf=walking?Math.max(0,-s):0;
+    const sd=walking?2.2*s:0;
+    r.wL.setAttribute('transform',`rotate(${(-sd).toFixed(2)} ${WK.cxL} 222) translate(0 222) scale(1 ${(1-.085*lf).toFixed(3)}) translate(0 -222)`);
+    r.wR.setAttribute('transform',`rotate(${(-sd).toFixed(2)} ${WK.cxR} 222) translate(0 222) scale(1 ${(1-.085*rf).toFixed(3)}) translate(0 -222)`);
+  }
+  const cam=Math.max(0,Math.min(T.W-T.VW,WK.px-150));
+  r.svg.setAttribute('viewBox',`${cam.toFixed(1)} 0 ${T.VW} ${T.VH}`);
+  if(r.sun){const off=r.sun.getAttribute('data-o');if(off===null){r.sun.setAttribute('data-o',r.sun.getAttribute('cx'));}r.sun.setAttribute('cx',(cam+parseFloat(r.sun.getAttribute('data-o'))).toFixed(1));}
+  const hg=S&&S.hunger<25;if(hg!==WK.hungry){WK.hungry=hg;r.walker.style.filter=hg?'saturate(.55) brightness(.9)':'';}
+}
+function walkTo(x,cb){
+  if(Math.abs(x-WK.px)<1.5){WK.target=null;WK.onArrive=null;if(cb)setTimeout(cb,0);return;}
+  WK.target=x;WK.onArrive=cb||null;
+}
+function townFrame(ts){
+  const dt=Math.min(.05,WK.last?(ts-WK.last)/1000:0);WK.last=ts;
+  if(typeof CUR!=='undefined'&&CUR==='game'&&WK.refs.svg&&document.body.contains(WK.refs.svg)){
+    let walking=false;
+    if(WK.target!=null){
+      const d=WK.target-WK.px,st=T.SPEED*dt;
+      if(Math.abs(d)<=st){WK.px=WK.target;WK.target=null;const cb=WK.onArrive;WK.onArrive=null;if(cb)cb();}
+      else{WK.px+=Math.sign(d)*st;walking=true;}
+    }
+    WK.phase+=dt*(walking?9:(WK.working?15:0));
+    poseWalker(walking);
+  }
+  requestAnimationFrame(townFrame);
+}
+requestAnimationFrame(townFrame);
+
 </script>
 <script>
 'use strict';
@@ -796,12 +959,22 @@ const LEVELS=[
  {t:'Street helper',xp:0},{t:'Worker',xp:60},{t:'Senior worker',xp:160},{t:'Supervisor',xp:330},
  {t:'Assistant manager',xp:600},{t:'Manager',xp:1000},{t:'Senior manager',xp:1700},{t:'Director',xp:2800},
  {t:'Business owner',xp:4500},{t:'Billionaire',xp:8000}];
+const NT=4; // tasks in one shift
 const JOBS=[
- {n:'Load carrier',lv:1,pay:60,xp:8},{n:'Delivery rider',lv:1,pay:75,xp:9},{n:'Kitchen helper',lv:2,pay:110,xp:11},
- {n:'Shop assistant',lv:2,pay:125,xp:12},{n:'Driver',lv:3,pay:180,xp:14},{n:'Cook',lv:3,pay:200,xp:15},
- {n:'Office clerk',lv:4,pay:300,xp:18},{n:'Teacher',lv:5,pay:450,xp:22},{n:'Accountant',lv:6,pay:700,xp:28},
- {n:'Manager',lv:6,pay:900,xp:32},{n:'Senior manager',lv:7,pay:1500,xp:40},{n:'Director',lv:8,pay:3500,xp:55},
- {n:'Company owner',lv:9,pay:9000,xp:80},{n:'Investor',lv:10,pay:30000,xp:100}];
+ {n:'Load carrier',lv:1,pay:60,xp:8,pl:'warehouse',A:['Pick up a box','crates'],B:['Load the truck','truck']},
+ {n:'Delivery rider',lv:1,pay:75,xp:9,pl:'warehouse',A:['Collect a parcel','parcel'],B:['Deliver to the house','house'],d:[-70,230]},
+ {n:'Kitchen helper',lv:2,pay:110,xp:11,pl:'restaurant',A:['Wash the dishes','sink'],B:['Stack the plates','plates']},
+ {n:'Shop assistant',lv:2,pay:125,xp:12,pl:'shop',A:['Take items from the shelf','shelf'],B:['Serve the customer','counter']},
+ {n:'Driver',lv:3,pay:180,xp:14,pl:'warehouse',A:['Load the goods','crates'],B:['Drive to the market','truck'],d:[-70,210]},
+ {n:'Cook',lv:3,pay:200,xp:15,pl:'restaurant',A:['Cook the food','stove'],B:['Serve the table','table']},
+ {n:'Office clerk',lv:4,pay:300,xp:18,pl:'office',A:['Take a file','files'],B:['Work at the desk','desk']},
+ {n:'Teacher',lv:5,pay:450,xp:22,pl:'school',A:['Prepare the lesson','desk'],B:['Teach the class','board']},
+ {n:'Accountant',lv:6,pay:700,xp:28,pl:'office',A:['Check the papers','files'],B:['Update the accounts','desk']},
+ {n:'Manager',lv:6,pay:900,xp:32,pl:'office',A:['Review the reports','desk'],B:['Hold a meeting','meeting']},
+ {n:'Senior manager',lv:7,pay:1500,xp:40,pl:'office',A:['Review the reports','desk'],B:['Lead a meeting','meeting']},
+ {n:'Director',lv:8,pay:3500,xp:55,pl:'tower',A:['Study the plans','desk'],B:['Meet the managers','meeting']},
+ {n:'Company owner',lv:9,pay:9000,xp:80,pl:'tower',A:['Sign the papers','desk'],B:['Meet the clients','meeting']},
+ {n:'Investor',lv:10,pay:30000,xp:100,pl:'tower',A:['Study the market','desk'],B:['Close a deal','meeting']}];
 const FOODS=[
  {n:'Tea and biscuits',p:10,h:8},{n:'Simple meal (dal and rice)',p:40,h:30},
  {n:'Full meal',p:120,h:60},{n:'Restaurant dinner',p:450,h:100}];
@@ -1003,7 +1176,7 @@ ACT.mkDone=()=>{
 ACT.wardrobe=()=>{MK={mode:'edit',look:Object.assign({},S.look),tab:'hair',view:'full'};renderMaker();show('maker');};
 
 /* ---------- game screen ---------- */
-function enterGame(){show('game');renderScene();renderHUD();setMsg('');}
+function enterGame(){show('game');G.mode='idle';G.job=null;G.busy=false;WK.working=false;WK.target=null;WK.px=PLACES.home.x;townInit();renderPanel();renderHUD();setMsg('');}
 function hungerLabel(h){return h>=70?'Full':h>=40?'Okay':h>=20?'Hungry':h>=10?'Very hungry':'Starving';}
 function renderHUD(){
   if(!S||!S.created)return;
@@ -1013,71 +1186,127 @@ function renderHUD(){
   const h=clamp(S.hunger,0,100);
   $('#hBar').style.width=h+'%';$('#hBar').classList.toggle('low',h<25);
   $('#hLab').innerHTML=`<span>Hunger</span><b>${hungerLabel(h)} · ${Math.ceil(h)}%</b>`;
-  if(nxt){const p=(S.xp-cur.xp)/(nxt.xp-cur.xp)*100;$('#xBar').style.width=clamp(p,0,100)+'%';$('#xLab').innerHTML=`<span>Next: ${nxt.t}</span><b>${S.xp-cur.xp} / ${nxt.xp-cur.xp} XP</b>`;}
+  if(nxt){const p=(S.xp-cur.xp)/(nxt.xp-cur.xp)*100;$('#xBar').style.width=clamp(p,0,100)+'%';$('#xLab').innerHTML=`<span>Next: ${nxt.t}</span><b>${Math.floor(S.xp-cur.xp)} / ${nxt.xp-cur.xp} XP</b>`;}
   else{$('#xBar').style.width='100%';$('#xLab').innerHTML=`<span>Top level reached</span><b>${S.xp} XP</b>`;}
   const warn=h<25;const m=$('#msg');m.classList.toggle('warn',warn);
-  if(warn&&!BUSY)m.textContent=h<10?'You are starving. You are too weak to work. Eat now, or go to the soup kitchen.':'You are hungry. Work pays only half until you eat.';
+  if(warn&&G.mode==='idle')m.textContent=h<10?'You are starving. You are too weak to work. Eat now, or go to the soup kitchen.':'You are hungry. Work pays only half until you eat.';
   const soupOk=S.money<100&&SOUPLEFT<=0;
-  $('#actSoup').classList.toggle('off',!soupOk);
-  $('#soupSub').textContent=S.money>=100?'Only for people with less than '+fmt(100):(SOUPLEFT>0?'Next free bowl in '+Math.ceil(SOUPLEFT/60)+' min':'Free bowl of rice (+20)');
+  const sa=$('#actSoup');if(sa)sa.classList.toggle('off',!soupOk);
+  const ss=$('#soupSub');if(ss)ss.textContent=S.money>=100?'Only for people with less than '+fmt(100):(SOUPLEFT>0?'Next free bowl in '+Math.ceil(SOUPLEFT/60)+' min':'Free bowl of rice (+20)');
 }
 function setMsg(t){const m=$('#msg');m.textContent=t||'';}
-function sceneSVG(){
-  const hr=new Date().getHours();const tod=(hr>=6&&hr<17)?'day':(hr>=17&&hr<19)?'eve':'night';
-  const sky={day:['#7fb4d8','#cfe3ee'],eve:['#2c2a48','#e08a52'],night:['#080a14','#1b2440']}[tod];
-  const lit=tod!=='day'?'#f2c660':'#a9c7d6';const g=tod==='day'?'#4f6a3c':tod==='eve'?'#3a3a2a':'#16201a';
-  const hm=S.home;let home='';
-  const wall=['#7a5a3c','#9a9da2','#a09484','#9a5a44','#e9e3d6','#d8c9a6'][hm];
-  if(hm===0)home=`<polygon points="150,150 215,86 280,150" fill="#8a6a3a"/><rect x="160" y="150" width="110" height="94" fill="${wall}"/><rect x="198" y="188" width="26" height="56" fill="#2a1d12"/><rect x="236" y="170" width="18" height="18" fill="${lit}"/><path d="M150,150 L215,86 L280,150" stroke="#5a4222" stroke-width="3" fill="none"/>`;
-  if(hm===1)home=`<rect x="150" y="130" width="140" height="114" fill="${wall}"/><rect x="144" y="124" width="152" height="10" fill="#6c6f75"/><rect x="200" y="184" width="28" height="60" fill="#34312d"/><rect x="246" y="156" width="30" height="26" fill="${lit}"/><rect x="162" y="160" width="26" height="14" fill="#cfd2d6"/>`;
-  if(hm===2){home=`<rect x="140" y="76" width="160" height="168" fill="${wall}"/>`;for(let r=0;r<3;r++)for(let c=0;c<3;c++)home+=`<rect x="${156+c*44}" y="${92+r*48}" width="26" height="28" fill="${(r+c)%2?lit:'#6a7a86'}"/>`;home+=`<rect x="206" y="208" width="26" height="36" fill="#3a352f"/>`;}
-  if(hm===3)home=`<polygon points="136,134 220,72 304,134" fill="#8a2f26"/><rect x="150" y="134" width="140" height="110" fill="${wall}"/><rect x="204" y="180" width="30" height="64" fill="#3a2a1e"/><rect x="164" y="156" width="28" height="28" fill="${lit}"/><rect x="250" y="156" width="28" height="28" fill="${lit}"/><rect x="140" y="236" width="160" height="8" fill="#5a3a22"/>`;
-  if(hm===4)home=`<rect x="130" y="110" width="190" height="134" fill="${wall}"/><rect x="120" y="102" width="210" height="12" fill="#3a3d44"/><rect x="146" y="128" width="90" height="70" fill="${tod==='day'?'#7fb0c8':'#f2c660'}" opacity=".85"/><rect x="252" y="140" width="52" height="104" fill="#caa86a"/><rect x="120" y="236" width="210" height="14" fill="#3f86b8"/><rect x="316" y="150" width="6" height="94" fill="#5a4222"/><circle cx="320" cy="146" r="22" fill="#3f6f3a"/>`;
-  if(hm===5){home=`<rect x="120" y="100" width="230" height="144" fill="${wall}"/><polygon points="120,100 235,52 350,100" fill="#a8845a"/><rect x="215" y="120" width="40" height="124" fill="#c9b78a"/>`;for(let i=0;i<5;i++)home+=`<rect x="${132+i*18}" y="116" width="8" height="128" fill="#f4eee0"/><rect x="${262+i*18}" y="116" width="8" height="128" fill="#f4eee0"/>`;home+=`<rect x="226" y="176" width="18" height="68" fill="#3a2a1e"/>`;for(let r=0;r<2;r++)home+=`<rect x="${150}" y="${130+r*44}" width="18" height="24" fill="${lit}"/><rect x="${300}" y="${130+r*44}" width="18" height="24" fill="${lit}"/>`;}
-  const stars=tod==='night'?Array.from({length:22},(_,i)=>`<circle cx="${(i*47)%360}" cy="${(i*29)%110}" r="1.1" fill="#fff" opacity=".75"/>`).join(''):'';
-  const celest=tod==='day'?`<circle cx="52" cy="46" r="20" fill="#ffe9a8" opacity=".95"/>`:tod==='eve'?`<circle cx="60" cy="150" r="26" fill="#f6b46a"/>`:`<circle cx="300" cy="44" r="14" fill="#e8ecf4"/>`;
-  const hungry=S.hunger<25?'filter:saturate(.55) brightness(.9)':'';
-  return `<svg viewBox="0 0 360 300" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs><rect width="360" height="300" fill="url(#sky)"/>${stars}${celest}<rect y="244" width="360" height="56" fill="${g}"/><rect y="244" width="360" height="3" fill="#0003"/>${home}<ellipse cx="108" cy="272" rx="34" ry="6" fill="#0005"/><svg x="32" y="8" width="152" height="266" viewBox="0 0 200 350" style="${hungry}">${LW.renderInner(S.look)}</svg></svg>`;
-}
-function renderScene(){$('#scene').innerHTML=sceneSVG();}
+function renderScene(){townInit();}
 
 /* ---------- sheets ---------- */
 function openSheet(title,html){$('#sheetBody').innerHTML=`<div class="hd"><h2>${title}</h2><button class="x" data-act="closeSheet">✕</button></div>${html}`;$('#sheet').classList.add('on');}
 ACT.sheetBg=(el,e)=>{if(e.target===el)ACT.closeSheet();};
-ACT.closeSheet=()=>{if(BUSY)return;$('#sheet').classList.remove('on');};
+ACT.closeSheet=()=>{$('#sheet').classList.remove('on');};
 function wageBonus(){return HOMES[S.home].b;}
 
+const G={mode:'idle',job:null,task:0,step:0,busy:false,earned:0};
+const stX=(j,w)=>PLACES[j.pl].x+(j.d?j.d[w]:(w?70:-70));
+function placeName(k){return PLACES[k].n.charAt(0)+PLACES[k].n.slice(1).toLowerCase();}
 ACT.openWork=()=>{
+  if(G.mode!=='idle')return toast('Finish what you are doing first.');
   const lv=levelOf(S.xp);const b=wageBonus();
-  let h=`<p class="mute small">Each shift takes ${CFG.SHIFT_S} seconds and uses some hunger. ${b?`Your home gives +${Math.round(b*100)}% pay.`:''}</p>`;
+  let h=`<p class="mute small">You will walk to your workplace, do ${NT} tasks, then walk home. ${b?`Your home gives +${Math.round(b*100)}% pay.`:''}</p>`;
   JOBS.forEach((j,i)=>{
     const ok=lv>=j.lv;
-    h+=`<button class="li ${ok?'':'off'}" data-act="work" data-i="${i}"><div><b>${j.n}</b><small>${ok?'+'+j.xp+' XP per shift':'Needs level '+j.lv}</small></div><div class="r">${fmt(j.pay*(1+b))}</div></button>`;
+    h+=`<button class="li ${ok?'':'off'}" data-act="work" data-i="${i}"><div><b>${j.n}</b><small>${ok?'At the '+placeName(j.pl).toLowerCase()+' · +'+j.xp+' XP':'Needs level '+j.lv}</small></div><div class="r">${fmt(j.pay*(1+b))}</div></button>`;
   });
-  h+=`<div class="prog" id="prog"><div></div></div><p class="small mute" id="progTxt" style="margin-top:8px"></p>`;
   openSheet('Find work',h);
 };
 ACT.work=el=>{
-  if(BUSY)return;
   const j=JOBS[parseInt(el.dataset.i,10)];
-  if(S.hunger<10)return toast('You are too weak. Eat first.');
-  BUSY=true;
-  const p=$('#prog');p.classList.add('on');const bar=p.firstElementChild;bar.style.transition='none';bar.style.width='0';
-  void bar.offsetWidth;bar.style.transition=`width ${CFG.SHIFT_S}s linear`;bar.style.width='100%';
-  $('#progTxt').textContent='Working as '+j.n.toLowerCase()+'...';
-  setTimeout(()=>{
-    BUSY=false;
-    if(!S||!S.alive)return;
-    const weak=S.hunger<25;
-    const pay=Math.floor(j.pay*(1+wageBonus())*(weak?.5:1));
-    S.money+=pay;S.xp+=j.xp;S.hunger=Math.max(1,S.hunger-6);S.shifts++;
-    const before=S.bestLevel;const lv=levelOf(S.xp);
-    if(lv>S.bestLevel){S.bestLevel=lv;toast('Promotion! You are now '+LEVELS[lv-1].t+'.');}
-    const t=$('#progTxt');if(t)t.textContent=`You earned ${fmt(pay)}${weak?' (half pay, you were hungry)':''}.`;
-    save();renderHUD();
-    if($('#sheet').classList.contains('on')&&lv>levelOf(S.xp-j.xp)){ACT.openWork();}
-  },CFG.SHIFT_S*1000);
+  if(G.mode!=='idle')return;
+  if(S.hunger<10)return toast('You are too weak to work. Eat first.');
+  $('#sheet').classList.remove('on');
+  G.job=j;G.task=0;G.step=0;G.earned=0;G.busy=false;G.mode='travel';G.dest='Walking to the '+placeName(j.pl).toLowerCase()+'...';
+  renderPanel();
+  walkTo(PLACES[j.pl].x,()=>{G.mode='shift';townInit();renderPanel();});
 };
+function shiftGo(w){
+  if(G.mode!=='shift'||G.busy)return;
+  const j=G.job;
+  if(w!==G.step)return toast('First: '+(G.step?j.B[0]:j.A[0])+'.');
+  if(S.hunger<10){toast('You are too weak to keep working.');return endShift();}
+  G.busy=true;renderPanel();
+  walkTo(stX(j,w),()=>{
+    WK.working=true;G.label=(w?j.B[0]:j.A[0])+'...';renderPanel(true);
+    setTimeout(()=>{
+      WK.working=false;G.busy=false;
+      if(!S||!S.alive||G.mode!=='shift')return;
+      if(w===0){G.step=1;}
+      else{G.step=0;finishTask();}
+      if(G.mode==='shift')renderPanel();
+    },1400);
+  });
+}
+ACT.stA=()=>shiftGo(0);ACT.stB=()=>shiftGo(1);
+function finishTask(){
+  const j=G.job;const weak=S.hunger<25;
+  const pay=Math.round(j.pay*(1+wageBonus())*(weak?.5:1)/NT);
+  S.money+=pay;G.earned+=pay;S.xp+=j.xp/NT;S.hunger=Math.max(1,S.hunger-6/NT);G.task++;
+  const lv=levelOf(S.xp);
+  if(lv>S.bestLevel){S.bestLevel=lv;toast('Promotion! You are now '+LEVELS[lv-1].t+'.');}
+  else toast('+'+fmt(pay)+(weak?' (half pay, you are hungry)':''));
+  save();renderHUD();
+  if(G.task>=NT){S.shifts++;endShift();}
+}
+function endShift(){
+  const earned=G.earned;
+  G.mode='travel';G.dest='Walking home...';WK.working=false;G.busy=false;
+  const j=G.job;G.job=null;townInit();renderPanel();
+  setMsg(earned?`Shift finished at the ${placeName(j.pl).toLowerCase()}. You earned ${fmt(earned)}. Now you walk home.`:'You left work early and walk home.');
+  save();
+  walkTo(PLACES.home.x,()=>{G.mode='idle';renderPanel();});
+}
+ACT.quitShift=()=>{if(G.mode==='shift'&&!G.busy)endShift();};
+
+/* ---------- panel (buttons change with what the character is doing) ---------- */
+function goThen(x,cb,msg){
+  if(G.mode!=='idle')return toast('Wait until you stop walking.');
+  G.mode='travel';G.dest=msg;renderPanel();
+  walkTo(x,()=>{G.mode='idle';renderPanel();if(cb)cb();});
+}
+ACT.eatTrip=()=>goThen(PLACES.stall.x,()=>ACT.openEat(),'Walking to the food stall...');
+ACT.soupTrip=()=>{
+  if(S.money>=100)return toast('The soup kitchen is only for people with less than '+fmt(100)+'.');
+  if(SOUPLEFT>0)return toast('Please wait '+Math.ceil(SOUPLEFT/60)+' more minute(s).');
+  goThen(PLACES.soup.x,()=>ACT.soup(),'Walking to the soup kitchen...');
+};
+ACT.homeTrip=()=>goThen(PLACES.home.x,null,'Walking home...');
+ACT.wardrobeTrip=()=>{
+  if(Math.abs(WK.px-PLACES.home.x)<2)return ACT.wardrobe();
+  goThen(PLACES.home.x,()=>ACT.wardrobe(),'Walking home to change...');
+};
+function renderPanel(keepBar){
+  const p=$('#panel');if(!p||!S||!S.created)return;
+  if(G.mode==='idle'){
+    const away=Math.abs(WK.px-PLACES.home.x)>2;
+    p.innerHTML=`<div class="acts">
+      <button class="act" data-act="openWork"><b>Work</b><span>Walk to a job and earn</span></button>
+      <button class="act" data-act="eatTrip"><b>Food</b><span>Walk to the food stall</span></button>
+      <button class="act" data-act="wardrobeTrip"><b>Wardrobe</b><span>Change clothes at home</span></button>
+      <button class="act" data-act="openHome"><b>Home</b><span>Buy a better place</span></button>
+      <button class="act ${S.money<100&&SOUPLEFT<=0?'':'off'}" id="actSoup" data-act="soupTrip"><b>Soup kitchen</b><span id="soupSub"></span></button>
+      ${away?'<button class="act" data-act="homeTrip"><b>Go home</b><span>Walk back home</span></button>':'<button class="act" data-act="town"><b>Town</b><span>Real players · coming soon</span></button>'}
+    </div>`;
+    renderHUD();
+  }else if(G.mode==='travel'){
+    p.innerHTML=`<div class="shiftbox"><b>${G.dest||'Walking...'}</b><p class="small mute">Your character is walking through town. Hunger keeps going down.</p></div>`;
+  }else if(G.mode==='shift'){
+    const j=G.job;const pct=Math.round(G.task/NT*100);
+    p.innerHTML=`<div class="shiftbox"><div class="row2"><b>${j.n}</b><span class="mute small">Task ${Math.min(G.task+1,NT)} of ${NT} · earned ${fmt(G.earned)}</span></div>
+      <div class="track" style="margin:10px 0"><div class="fill x" style="width:${pct}%"></div></div>
+      ${G.busy&&WK.working?`<div class="prog on"><div id="wkbar"></div></div><p class="small mute" style="margin-top:8px">${G.label||'Working...'}</p>`:
+      `<button class="btn ${G.step===0&&!G.busy?'':'dark'} ${G.busy?'off':''}" data-act="stA">1. ${j.A[0]}</button>
+       <button class="btn ${G.step===1&&!G.busy?'':'dark'} ${G.busy?'off':''}" data-act="stB" style="margin-top:8px">2. ${j.B[0]}</button>
+       <button class="btn ghost ${G.busy?'off':''}" data-act="quitShift" style="margin-top:8px">Stop work and walk home</button>`}
+    </div>`;
+    if(WK.working){const b=$('#wkbar');if(b){b.style.transition='none';b.style.width='0';void b.offsetWidth;b.style.transition='width 1.4s linear';b.style.width='100%';}}
+  }
+}
 ACT.openEat=()=>{
   let h=`<p class="mute small">You have ${fmt(S.money)}. Hunger is ${Math.ceil(S.hunger)}%.</p>`;
   FOODS.forEach((f,i)=>{h+=`<button class="li ${S.money>=f.p?'':'off'}" data-act="eat" data-i="${i}"><div><b>${f.n}</b><small>+${f.h} hunger</small></div><div class="r">${fmt(f.p)}</div></button>`;});
