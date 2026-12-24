@@ -98,7 +98,9 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 .hud .who span{font-size:13px;color:var(--gold2)}
 .money{background:var(--panel);border:1px solid var(--line);padding:8px 12px;border-radius:99px;font-weight:700;font-size:15px;white-space:nowrap}
 .menu{background:var(--panel);border:1px solid var(--line);width:38px;height:38px;border-radius:50%;font-size:18px}
-.scene{margin:0 16px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);line-height:0}
+.scenewrap{position:relative;margin:0 16px}
+.clock{position:absolute;left:8px;top:8px;background:#000a;border:1px solid var(--line);color:var(--text);font-size:12px;padding:4px 10px;border-radius:99px;pointer-events:none}
+.scene{margin:0;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);line-height:0}
 .scene svg{width:100%;height:auto;display:block}
 .bars{padding:12px 16px 0}
 .bar{margin-top:10px}
@@ -150,6 +152,15 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 .shiftbox p{margin-top:6px}
 .scene svg{touch-action:pan-y}
 
+.fill.e{background:linear-gradient(90deg,#3f6fa8,#7fb4e8)}
+.fill.e.low{background:linear-gradient(90deg,#c4503f,#e0894a)}
+.bossrow{display:flex;gap:10px;align-items:center;margin:10px 0 0}
+.boss{flex:0 0 58px;height:58px;border-radius:50%;overflow:hidden;background:#2b2f37;border:2px solid var(--gold)}
+.boss svg{width:100%;height:100%;display:block}
+.bubble{flex:1;background:var(--panel2);border-radius:12px;padding:9px 12px;font-size:13.5px;position:relative}
+.bubble:before{content:"";position:absolute;left:-6px;top:20px;border:6px solid transparent;border-right-color:var(--panel2);border-left:0}
+.btn.off{opacity:.45;pointer-events:none}
+
 </style>
 </head>
 <body>
@@ -194,9 +205,10 @@ input[type=range]{width:100%;accent-color:var(--gold)}
       <div class="who"><b id="hName"></b><span id="hTitle"></span></div>
       <div style="display:flex;gap:8px;align-items:center"><div class="money" id="hMoney"></div><button class="menu" data-act="menu" aria-label="Menu">⋯</button></div>
     </div>
-    <div class="scene" id="scene"></div>
+    <div class="scenewrap"><div class="scene" id="scene"></div><div class="clock" id="hClock"></div></div>
     <div class="bars">
       <div class="bar"><div class="lab" id="hLab"></div><div class="track"><div class="fill h" id="hBar"></div></div></div>
+      <div class="bar"><div class="lab" id="eLab"></div><div class="track"><div class="fill e" id="eBar"></div></div></div>
       <div class="bar"><div class="lab" id="xLab"></div><div class="track"><div class="fill x" id="xBar"></div></div></div>
     </div>
     <div class="msg" id="msg"></div>
@@ -868,7 +880,7 @@ function walkerSVG(look){
 }
 
 function townSVG(look,homeIdx,job){
-  const ti=todInfo();const lit=ti.lit;
+  const ti=todInfo();const lit=ti.lit;const open=workOpen();const slp=!!(S&&S.sleeping);
   const wk=walkerSVG(look);
   let hills='M0,232 ';for(let x=0;x<=T.W;x+=30){hills+=`L${x},${(176-16*Math.sin(x/170)-9*Math.sin(x/57+1)).toFixed(1)} `;}hills+=`L${T.W},232Z`;
   const stars=ti.tod==='night'?Array.from({length:60},(_,i)=>`<circle cx="${(i*131)%T.W}" cy="${(i*37)%120}" r="1.1" fill="#fff" opacity=".7"/>`).join(''):'';
@@ -879,7 +891,7 @@ function townSVG(look,homeIdx,job){
   s+=`<rect x="0" y="${GY}" width="${T.W}" height="${T.VH-GY}" fill="${ti.ground}"/><rect x="0" y="${GY}" width="${T.W}" height="7" fill="#8a8680" opacity=".55"/><rect x="0" y="${GY+7}" width="${T.W}" height="3" fill="#0003"/>`;
   for(let x=10;x<T.W;x+=46)s+=R(x,GY+24,24,2.5,'#d8d2b8','opacity=".5"');
   s+=homeArt(homeIdx,ti.tod,lit);
-  Object.keys(PLACES).forEach(k=>{if(k==='home')return;const kk=k==='soup'?'soup':k==='stall'?'stall':k;s+=building(kk,PLACES[k].x,lit);});
+  Object.keys(PLACES).forEach(k=>{if(k==='home')return;const isWork=['warehouse','restaurant','shop','school','office','tower'].includes(k);s+=building(k,PLACES[k].x,isWork&&!open?'#27303a':lit);if(isWork&&!open)s+=R(PLACES[k].x-24,GY-46,48,14,'#8a1f1f','rx="2"')+TX(PLACES[k].x,GY-35.5,'CLOSED',9.5,'#fff');});
   [320,730,980,1220,1460,1700,1930].forEach(x=>{s+=R(x-1.5,GY-62,3,62,'#44464c')+`<circle cx="${x}" cy="${GY-64}" r="5" fill="${ti.tod==='day'?'#ddd':'#ffe39a'}"/>`;});
   [250,520,760,1480].forEach(x=>{s+=R(x-2,GY-20,4,20,'#5a4028')+`<circle cx="${x}" cy="${GY-30}" r="15" fill="#3f6f3a"/><circle cx="${x-8}" cy="${GY-24}" r="10" fill="#4a7e44"/>`;});
   let marks='';
@@ -891,7 +903,8 @@ function townSVG(look,homeIdx,job){
   s+=`<g id="marks">${marks}</g>`;
   if(ti.tod==='night')s+=`<rect x="0" y="0" width="${T.W}" height="${T.VH}" fill="#070a24" opacity=".32"/>`;
   if(ti.tod==='eve')s+=`<rect x="0" y="0" width="${T.W}" height="${T.VH}" fill="#ff7a30" opacity=".10"/>`;
-  s+=`<g id="walker">${wk.body}</g>`;
+  if(slp)s+=`<text x="220" y="${GY-150}" font-size="26" font-weight="800" fill="#cfe3ff" font-family="system-ui" opacity=".9">Z z z</text>`;
+  s+=`<g id="walker" style="${slp?'display:none':''}">${wk.body}</g>`;
   return s;
 }
 function townInit(){
@@ -931,7 +944,7 @@ function townFrame(ts){
   if(typeof CUR!=='undefined'&&CUR==='game'&&WK.refs.svg&&document.body.contains(WK.refs.svg)){
     let walking=false;
     if(WK.target!=null){
-      const d=WK.target-WK.px,st=T.SPEED*dt;
+      const d=WK.target-WK.px,st=T.SPEED*dt*((S&&S.energy<30)?.75:1);
       if(Math.abs(d)<=st){WK.px=WK.target;WK.target=null;const cb=WK.onArrive;WK.onArrive=null;if(cb)cb();}
       else{WK.px+=Math.sign(d)*st;walking=true;}
     }
@@ -949,17 +962,21 @@ requestAnimationFrame(townFrame);
 const CFG={
   CUR:'₹',               // in-game money symbol (change here)
   DEMO:true,             // true = paid starts can be tried for free; payments come in a later step
-  DECAY:100/2400,        // hunger lost per second while online (full -> empty in 40 min)
-  OFFLINE_RATE:.1,       // while offline hunger drops only 10% as fast...
-  OFFLINE_FLOOR:25,      // ...and never below 25, so nobody dies while away
+  DECAY:100/(14*3600),   // hunger: full -> empty in 14 real hours (online AND offline, half speed in sleep)
+  AWAKE_LOSS:100/(18*3600), // energy: full -> empty after 18 real hours awake
+  SLEEP_GAIN:100/(8*3600),  // sleeping 8 real hours = full energy
+  STARVE_DIE:12*3600,    // at 0 hunger you die after 12 more real hours
   SOUP_CD:300,           // free soup kitchen wait (seconds)
-  SHIFT_S:5              // seconds for one work shift
+  ORDER_WAIT_S:120,      // boss gives a new order this long after the last one is done
+  ORDER_DEADLINE_S:180,  // you must finish an order within this time
+  PAY_DIV:10,            // pay per order = job pay / PAY_DIV
+  XP_DIV:5,              // xp per order = job xp / XP_DIV
+  OPEN_H:9,CLOSE_H:17    // work hours (your phone's clock)
 };
 const LEVELS=[
  {t:'Street helper',xp:0},{t:'Worker',xp:60},{t:'Senior worker',xp:160},{t:'Supervisor',xp:330},
  {t:'Assistant manager',xp:600},{t:'Manager',xp:1000},{t:'Senior manager',xp:1700},{t:'Director',xp:2800},
  {t:'Business owner',xp:4500},{t:'Billionaire',xp:8000}];
-const NT=4; // tasks in one shift
 const JOBS=[
  {n:'Load carrier',lv:1,pay:60,xp:8,pl:'warehouse',A:['Pick up a box','crates'],B:['Load the truck','truck']},
  {n:'Delivery rider',lv:1,pay:75,xp:9,pl:'warehouse',A:['Collect a parcel','parcel'],B:['Deliver to the house','house'],d:[-70,230]},
@@ -1020,11 +1037,26 @@ ACT.login=()=>{
   if(S){applyOffline();if(!S.alive){return showDead();}return enterGame();}
   S={email:em,created:false};renderStart();show('start');
 };
+function burn(sec,k){
+  S.hunger-=sec*CFG.DECAY*k;
+  if(S.hunger<=0){const over=-S.hunger/(CFG.DECAY*k);S.starve=(S.starve||0)+Math.min(sec,over);S.hunger=0;}
+  else S.starve=0;
+  if((S.starve||0)>=CFG.STARVE_DIE)S.dead=true;
+}
+function advance(sec){
+  if(S.energy==null)S.energy=100;
+  if(S.sleeping){
+    const need=(100-S.energy)/CFG.SLEEP_GAIN,sl=Math.min(sec,need);
+    S.energy=Math.min(100,S.energy+sl*CFG.SLEEP_GAIN);burn(sl,.5);sec-=sl;
+    if(S.energy>=99.99){S.energy=100;S.sleeping=false;S.woke=true;}else sec=0;
+  }
+  if(sec>0&&!S.sleeping){S.energy=Math.max(0,S.energy-sec*CFG.AWAKE_LOSS);burn(sec,1);}
+}
 function applyOffline(){
   if(!S.alive||!S.lastSeen)return;
-  const sec=Math.max(0,(Date.now()-S.lastSeen)/1000);
-  const loss=sec*CFG.DECAY*CFG.OFFLINE_RATE;
-  if(S.hunger>CFG.OFFLINE_FLOOR)S.hunger=Math.max(CFG.OFFLINE_FLOOR,S.hunger-loss);
+  const sec=Math.min(3*86400,Math.max(0,(Date.now()-S.lastSeen)/1000));
+  advance(sec);
+  if(S.dead){S.dead=false;S.alive=false;S.deathBy='hunger';}
 }
 
 /* ---------- start choice ---------- */
@@ -1163,7 +1195,7 @@ ACT.mkDone=()=>{
     if(name.length<2){MK.tab='body';renderMaker();window.scrollTo(0,0);const c=$('#cname');if(c)c.focus();return toast('Please type a name for your character.');}
     const st=STARTS[MK.start];
     S={email:S.email,created:true,alive:true,name:name.slice(0,20),look:Object.assign({},MK.look),start:MK.start,
-       money:st.money-cost,hunger:100,xp:st.xp,home:st.home,owned:st.owned.concat(miss.map(m=>m.cat+':'+m.i)),
+       money:st.money-cost,hunger:100,energy:100,sleeping:false,starve:0,xp:st.xp,home:st.home,owned:st.owned.concat(miss.map(m=>m.cat+':'+m.i)),
        lastSoup:0,born:Date.now(),secs:0,shifts:0,lives:(S.lives||0)+1,bestLevel:levelOf(st.xp),lastSeen:Date.now(),log:''};
     S.lastLook=Object.assign({},MK.look);S.lastName=name;
     save();enterGame();toast('Welcome to your new life, '+name+'.');
@@ -1176,23 +1208,35 @@ ACT.mkDone=()=>{
 ACT.wardrobe=()=>{MK={mode:'edit',look:Object.assign({},S.look),tab:'hair',view:'full'};renderMaker();show('maker');};
 
 /* ---------- game screen ---------- */
-function enterGame(){show('game');G.mode='idle';G.job=null;G.busy=false;WK.working=false;WK.target=null;WK.px=PLACES.home.x;townInit();renderPanel();renderHUD();setMsg('');}
+function enterGame(){show('game');G.mode=S.sleeping?'sleep':'idle';G.job=null;G.busy=false;WK.working=false;WK.target=null;WK.px=PLACES.home.x;townInit();renderPanel();renderHUD();setMsg('');}
 function hungerLabel(h){return h>=70?'Full':h>=40?'Okay':h>=20?'Hungry':h>=10?'Very hungry':'Starving';}
+function energyLabel(e){return e>=60?'Rested':e>=30?'Okay':e>=10?'Tired':'Exhausted';}
+function updateClock(){const c=$('#hClock');if(c)c.textContent=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(workOpen()?' · work open':' · work closed');}
 function renderHUD(){
   if(!S||!S.created)return;
   const lv=levelOf(S.xp);const cur=LEVELS[lv-1],nxt=LEVELS[lv];
   $('#hName').textContent=S.name;$('#hTitle').textContent='Level '+lv+' · '+cur.t;
   $('#hMoney').textContent=fmt(S.money);
-  const h=clamp(S.hunger,0,100);
+  const h=clamp(S.hunger,0,100),e=clamp(S.energy==null?100:S.energy,0,100);
   $('#hBar').style.width=h+'%';$('#hBar').classList.toggle('low',h<25);
   $('#hLab').innerHTML=`<span>Hunger</span><b>${hungerLabel(h)} · ${Math.ceil(h)}%</b>`;
+  $('#eBar').style.width=e+'%';$('#eBar').classList.toggle('low',e<30);
+  $('#eLab').innerHTML=`<span>Energy ${S.sleeping?'(sleeping)':''}</span><b>${energyLabel(e)} · ${Math.ceil(e)}%</b>`;
   if(nxt){const p=(S.xp-cur.xp)/(nxt.xp-cur.xp)*100;$('#xBar').style.width=clamp(p,0,100)+'%';$('#xLab').innerHTML=`<span>Next: ${nxt.t}</span><b>${Math.floor(S.xp-cur.xp)} / ${nxt.xp-cur.xp} XP</b>`;}
-  else{$('#xBar').style.width='100%';$('#xLab').innerHTML=`<span>Top level reached</span><b>${S.xp} XP</b>`;}
-  const warn=h<25;const m=$('#msg');m.classList.toggle('warn',warn);
-  if(warn&&G.mode==='idle')m.textContent=h<10?'You are starving. You are too weak to work. Eat now, or go to the soup kitchen.':'You are hungry. Work pays only half until you eat.';
+  else{$('#xBar').style.width='100%';$('#xLab').innerHTML=`<span>Top level reached</span><b>${Math.floor(S.xp)} XP</b>`;}
+  const m=$('#msg');let warn=false,txt=null;
+  if(h<=0){const left=Math.max(0,(CFG.STARVE_DIE-(S.starve||0))/3600);warn=true;txt=`You are starving! You will die in ${left.toFixed(1)} hours if you do not eat.`;}
+  else if(h<10){warn=true;txt='You are starving. You are too weak to work. Eat now, or go to the soup kitchen.';}
+  else if(h<25){warn=true;txt='You are hungry. Work pays only half until you eat.';}
+  else if(e<10){warn=true;txt='You are exhausted. Go home and sleep.';}
+  else if(e<30){warn=true;txt='You are tired. You walk slower and earn less. Sleep soon.';}
+  m.classList.toggle('warn',warn);
+  if(txt&&G.mode==='idle')m.textContent=txt;
   const soupOk=S.money<100&&SOUPLEFT<=0;
   const sa=$('#actSoup');if(sa)sa.classList.toggle('off',!soupOk);
   const ss=$('#soupSub');if(ss)ss.textContent=S.money>=100?'Only for people with less than '+fmt(100):(SOUPLEFT>0?'Next free bowl in '+Math.ceil(SOUPLEFT/60)+' min':'Free bowl of rice (+20)');
+  const se=$('#swE');if(se)se.textContent=Math.ceil(e)+'%';
+  updateClock();
 }
 function setMsg(t){const m=$('#msg');m.textContent=t||'';}
 function renderScene(){townInit();}
@@ -1203,65 +1247,116 @@ ACT.sheetBg=(el,e)=>{if(e.target===el)ACT.closeSheet();};
 ACT.closeSheet=()=>{$('#sheet').classList.remove('on');};
 function wageBonus(){return HOMES[S.home].b;}
 
-const G={mode:'idle',job:null,task:0,step:0,busy:false,earned:0};
+const G={mode:'idle',job:null,phase:'wait',step:0,busy:false,earned:0,orders:0,warn:0,nextAt:0,deadline:0,label:'',dest:'',say:''};
+const BOSSES=[{skin:5,hair:4,hairColor:10,beard:2,age:2,top:9,topColor:0,bottom:10,bottomColor:0,shoes:4,glasses:2,face:2,mouth:6,brows:5,build:3},
+ {skin:2,hair:12,hairColor:2,age:1,top:9,topColor:1,bottom:10,bottomColor:0,shoes:6,face:4,mouth:6,brows:4,lipstick:2,build:4,earrings:1},
+ {skin:8,hair:1,hairColor:0,beard:1,age:1,top:4,topColor:4,bottom:3,bottomColor:0,shoes:4,face:6,mouth:0,brows:2,build:2}];
+const bossFor=j=>Object.assign(LW.defaultLook(),BOSSES[JOBS.indexOf(j)%3]);
+function nowH(){const d=new Date();return d.getHours()+d.getMinutes()/60;}
+function workOpen(){const h=nowH();return h>=CFG.OPEN_H&&h<CFG.CLOSE_H;}
 const stX=(j,w)=>PLACES[j.pl].x+(j.d?j.d[w]:(w?70:-70));
 function placeName(k){return PLACES[k].n.charAt(0)+PLACES[k].n.slice(1).toLowerCase();}
+const mmss=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
 ACT.openWork=()=>{
   if(G.mode!=='idle')return toast('Finish what you are doing first.');
-  const lv=levelOf(S.xp);const b=wageBonus();
-  let h=`<p class="mute small">You will walk to your workplace, do ${NT} tasks, then walk home. ${b?`Your home gives +${Math.round(b*100)}% pay.`:''}</p>`;
+  const lv=levelOf(S.xp);const b=wageBonus();const open=workOpen();
+  let h=`<p class="mute small">Work hours: 9:00 AM to 5:00 PM (your phone clock). ${open?'Work places are open now.':'<b style="color:var(--red)">Work places are closed now.</b>'} You walk there, and the boss gives you orders. ${b?`Your home gives +${Math.round(b*100)}% pay.`:''}</p>`;
   JOBS.forEach((j,i)=>{
-    const ok=lv>=j.lv;
-    h+=`<button class="li ${ok?'':'off'}" data-act="work" data-i="${i}"><div><b>${j.n}</b><small>${ok?'At the '+placeName(j.pl).toLowerCase()+' · +'+j.xp+' XP':'Needs level '+j.lv}</small></div><div class="r">${fmt(j.pay*(1+b))}</div></button>`;
+    const ok=lv>=j.lv&&open;
+    h+=`<button class="li ${ok?'':'off'}" data-act="work" data-i="${i}"><div><b>${j.n}</b><small>${lv<j.lv?'Needs level '+j.lv:(open?'At the '+placeName(j.pl).toLowerCase():'Opens at 9:00 AM')}</small></div><div class="r">${fmt(j.pay/CFG.PAY_DIV*(1+b))}<small style="display:block;text-align:right;font-weight:400">per order</small></div></button>`;
   });
   openSheet('Find work',h);
 };
 ACT.work=el=>{
   const j=JOBS[parseInt(el.dataset.i,10)];
-  if(G.mode!=='idle')return;
+  if(G.mode!=='idle'||S.sleeping)return;
+  if(!workOpen())return toast('Work places are closed now.');
   if(S.hunger<10)return toast('You are too weak to work. Eat first.');
+  if(S.energy<10)return toast('You are too tired. Go home and sleep.');
   $('#sheet').classList.remove('on');
-  G.job=j;G.task=0;G.step=0;G.earned=0;G.busy=false;G.mode='travel';G.dest='Walking to the '+placeName(j.pl).toLowerCase()+'...';
+  G.job=j;G.step=0;G.earned=0;G.orders=0;G.warn=0;G.busy=false;G.mode='travel';G.dest='Walking to the '+placeName(j.pl).toLowerCase()+'...';
   renderPanel();
-  walkTo(PLACES[j.pl].x,()=>{G.mode='shift';townInit();renderPanel();});
+  walkTo(PLACES[j.pl].x,()=>{
+    if(!workOpen()){G.mode='shift';return endShift('closed');}
+    G.mode='shift';townInit();newOrder("Good, you are here. Let's start.");
+  });
 };
+function newOrder(prefix){
+  const j=G.job;G.phase='order';G.step=0;G.deadline=Date.now()+CFG.ORDER_DEADLINE_S*1000;
+  G.say=(prefix?prefix+' ':'')+`New order: ${j.A[0].toLowerCase()}, then ${j.B[0].toLowerCase()}. You have ${CFG.ORDER_DEADLINE_S/60} minutes.`;
+  renderPanel();
+}
 function shiftGo(w){
-  if(G.mode!=='shift'||G.busy)return;
+  if(G.mode!=='shift'||G.busy||G.phase!=='order')return;
   const j=G.job;
   if(w!==G.step)return toast('First: '+(G.step?j.B[0]:j.A[0])+'.');
-  if(S.hunger<10){toast('You are too weak to keep working.');return endShift();}
+  if(S.hunger<10){toast('You are too weak to keep working.');return endShift('weak');}
+  if(S.energy<10){toast('You are too tired to keep working.');return endShift('tired');}
   G.busy=true;renderPanel();
   walkTo(stX(j,w),()=>{
-    WK.working=true;G.label=(w?j.B[0]:j.A[0])+'...';renderPanel(true);
+    WK.working=true;G.label=(w?j.B[0]:j.A[0])+'...';renderPanel();
     setTimeout(()=>{
       WK.working=false;G.busy=false;
       if(!S||!S.alive||G.mode!=='shift')return;
-      if(w===0){G.step=1;}
-      else{G.step=0;finishTask();}
+      if(w===0){G.step=1;G.say='Good. Now: '+j.B[0].toLowerCase()+'.';}
+      else{finishOrder();}
       if(G.mode==='shift')renderPanel();
     },1400);
   });
 }
 ACT.stA=()=>shiftGo(0);ACT.stB=()=>shiftGo(1);
-function finishTask(){
-  const j=G.job;const weak=S.hunger<25;
-  const pay=Math.round(j.pay*(1+wageBonus())*(weak?.5:1)/NT);
-  S.money+=pay;G.earned+=pay;S.xp+=j.xp/NT;S.hunger=Math.max(1,S.hunger-6/NT);G.task++;
+function finishOrder(){
+  const j=G.job;const weak=S.hunger<25,tired=S.energy<30;
+  const mult=(weak?.5:1)*(tired?.75:1);
+  const pay=Math.max(1,Math.round(j.pay/CFG.PAY_DIV*(1+wageBonus())*mult));
+  S.money+=pay;G.earned+=pay;G.orders++;S.xp+=j.xp/CFG.XP_DIV;S.hunger=Math.max(1,S.hunger-.4);S.energy=Math.max(0,S.energy-2.5);S.shifts=(S.shifts||0)+1;
+  G.phase='wait';G.step=0;G.nextAt=Date.now()+CFG.ORDER_WAIT_S*1000;
+  G.say=weak||tired?'Done, but you look '+(weak?'hungry':'tired')+'. I will pay you less. Wait for the next order.':'Good work. Wait for my next order.';
   const lv=levelOf(S.xp);
   if(lv>S.bestLevel){S.bestLevel=lv;toast('Promotion! You are now '+LEVELS[lv-1].t+'.');}
-  else toast('+'+fmt(pay)+(weak?' (half pay, you are hungry)':''));
+  else toast('+'+fmt(pay));
   save();renderHUD();
-  if(G.task>=NT){S.shifts++;endShift();}
 }
-function endShift(){
-  const earned=G.earned;
-  G.mode='travel';G.dest='Walking home...';WK.working=false;G.busy=false;
-  const j=G.job;G.job=null;townInit();renderPanel();
-  setMsg(earned?`Shift finished at the ${placeName(j.pl).toLowerCase()}. You earned ${fmt(earned)}. Now you walk home.`:'You left work early and walk home.');
-  save();
+function shiftTimers(){
+  if(G.mode!=='shift'||G.busy)return;
+  const now=Date.now();
+  if(!workOpen())return endShift('closed');
+  if(G.phase==='wait'){
+    if(now>=G.nextAt){toast('The boss has a new order for you.');newOrder('');}
+    else{const e=$('#cd');if(e)e.textContent=mmss(G.nextAt-now);}
+  }else if(G.phase==='order'){
+    if(now>G.deadline){
+      G.warn++;
+      if(G.warn>=3)return endShift('fired');
+      G.phase='wait';G.step=0;G.nextAt=now+60000;
+      G.say=`Where were you?! That is warning ${G.warn} of 3. Three warnings and you go home.`;
+      toast('The boss gave you a warning.');renderPanel();
+    }else{const e=$('#cd');if(e)e.textContent=mmss(G.deadline-now);}
+  }
+}
+function endShift(reason){
+  const earned=G.earned,j=G.job;
+  G.mode='travel';G.dest='Walking home...';WK.working=false;G.busy=false;WK.target=null;WK.onArrive=null;G.job=null;townInit();
+  const why={closed:'Work is over for today.',fired:'The boss sent you home: too many warnings.',weak:'You were too weak to continue.',tired:'You were too tired to continue.'}[reason]||'You clocked out.';
+  setMsg(`${why} You earned ${fmt(earned)} today from ${G.orders} order${G.orders===1?'':'s'}. Now you walk home.`);
+  renderPanel();save();
   walkTo(PLACES.home.x,()=>{G.mode='idle';renderPanel();});
 }
-ACT.quitShift=()=>{if(G.mode==='shift'&&!G.busy)endShift();};
+ACT.quitShift=()=>{if(G.mode==='shift'&&!G.busy)endShift('out');};
+
+/* ---------- sleep ---------- */
+function startSleep(){S.sleeping=true;S.woke=false;G.mode='sleep';townInit();renderPanel();save();toast('You go to bed.');}
+ACT.sleep=()=>{
+  if(G.mode!=='idle')return toast('Wait until you stop walking.');
+  if(S.energy>=90)return toast('You are not sleepy yet.');
+  if(Math.abs(WK.px-PLACES.home.x)<2)return startSleep();
+  goThen(PLACES.home.x,()=>startSleep(),'Walking home to sleep...');
+};
+ACT.wake=()=>{S.sleeping=false;G.mode='idle';townInit();renderPanel();renderHUD();save();toast('You woke up.');};
+function collapse(){
+  G.mode='sleep';G.job=null;G.busy=false;WK.target=null;WK.onArrive=null;WK.working=false;WK.px=PLACES.home.x;S.sleeping=true;
+  setMsg('You collapsed from tiredness. Someone carried you home.');townInit();renderPanel();save();
+}
 
 /* ---------- panel (buttons change with what the character is doing) ---------- */
 function goThen(x,cb,msg){
@@ -1280,30 +1375,46 @@ ACT.wardrobeTrip=()=>{
   if(Math.abs(WK.px-PLACES.home.x)<2)return ACT.wardrobe();
   goThen(PLACES.home.x,()=>ACT.wardrobe(),'Walking home to change...');
 };
-function renderPanel(keepBar){
+function portrait(b){return `<div class="boss">${LW.render(b,{view:'52 6 96 100'})}</div>`;}
+function renderPanel(){
   const p=$('#panel');if(!p||!S||!S.created)return;
+  if(S.sleeping||G.mode==='sleep'){
+    p.innerHTML=`<div class="shiftbox"><b>😴 Sleeping...</b><p class="small mute">You wake up fully rested after about 8 hours. Energy: <b id="swE" style="color:var(--text)">${Math.ceil(S.energy)}%</b>. While you sleep, hunger drops slower. You can close the game and come back.</p><button class="btn dark" data-act="wake" style="margin-top:12px">Wake up now</button></div>`;
+    return;
+  }
   if(G.mode==='idle'){
     const away=Math.abs(WK.px-PLACES.home.x)>2;
     p.innerHTML=`<div class="acts">
-      <button class="act" data-act="openWork"><b>Work</b><span>Walk to a job and earn</span></button>
+      <button class="act" data-act="openWork"><b>Work</b><span>${workOpen()?'Open until 5:00 PM':'Closed · opens 9:00 AM'}</span></button>
       <button class="act" data-act="eatTrip"><b>Food</b><span>Walk to the food stall</span></button>
+      <button class="act" data-act="sleep"><b>Sleep</b><span>Go home and rest</span></button>
       <button class="act" data-act="wardrobeTrip"><b>Wardrobe</b><span>Change clothes at home</span></button>
       <button class="act" data-act="openHome"><b>Home</b><span>Buy a better place</span></button>
       <button class="act ${S.money<100&&SOUPLEFT<=0?'':'off'}" id="actSoup" data-act="soupTrip"><b>Soup kitchen</b><span id="soupSub"></span></button>
-      ${away?'<button class="act" data-act="homeTrip"><b>Go home</b><span>Walk back home</span></button>':'<button class="act" data-act="town"><b>Town</b><span>Real players · coming soon</span></button>'}
+      ${away?'<button class="act" data-act="homeTrip"><b>Go home</b><span>Walk back home</span></button>':''}
+      <button class="act" data-act="town"><b>Town</b><span>Real players · coming soon</span></button>
     </div>`;
     renderHUD();
   }else if(G.mode==='travel'){
-    p.innerHTML=`<div class="shiftbox"><b>${G.dest||'Walking...'}</b><p class="small mute">Your character is walking through town. Hunger keeps going down.</p></div>`;
+    p.innerHTML=`<div class="shiftbox"><b>${G.dest||'Walking...'}</b><p class="small mute">Your character is walking through town. Time keeps passing, and so does hunger.</p></div>`;
   }else if(G.mode==='shift'){
-    const j=G.job;const pct=Math.round(G.task/NT*100);
-    p.innerHTML=`<div class="shiftbox"><div class="row2"><b>${j.n}</b><span class="mute small">Task ${Math.min(G.task+1,NT)} of ${NT} · earned ${fmt(G.earned)}</span></div>
-      <div class="track" style="margin:10px 0"><div class="fill x" style="width:${pct}%"></div></div>
-      ${G.busy&&WK.working?`<div class="prog on"><div id="wkbar"></div></div><p class="small mute" style="margin-top:8px">${G.label||'Working...'}</p>`:
-      `<button class="btn ${G.step===0&&!G.busy?'':'dark'} ${G.busy?'off':''}" data-act="stA">1. ${j.A[0]}</button>
-       <button class="btn ${G.step===1&&!G.busy?'':'dark'} ${G.busy?'off':''}" data-act="stB" style="margin-top:8px">2. ${j.B[0]}</button>
-       <button class="btn ghost ${G.busy?'off':''}" data-act="quitShift" style="margin-top:8px">Stop work and walk home</button>`}
-    </div>`;
+    const j=G.job;const boss=bossFor(j);
+    const dots=[0,1,2].map(i=>i<G.warn?'🔴':'⚪').join('');
+    let body='';
+    if(G.busy&&WK.working){
+      body=`<div class="prog on"><div id="wkbar"></div></div><p class="small mute" style="margin-top:8px">${G.label||'Working...'}</p>`;
+    }else if(G.phase==='order'){
+      body=`<p class="small mute" style="margin:2px 0 8px">Finish this order in <b id="cd" style="color:var(--gold2)">${mmss(G.deadline-Date.now())}</b></p>
+       <button class="btn ${G.step===0&&!G.busy?'':'dark'} ${G.busy?'off':''}" data-act="stA">1. ${j.A[0]}</button>
+       <button class="btn ${G.step===1&&!G.busy?'':'dark'} ${G.busy?'off':''}" data-act="stB" style="margin-top:8px">2. ${j.B[0]}</button>`;
+    }else{
+      body=`<p class="small mute" style="margin:2px 0 8px">Next order in <b id="cd" style="color:var(--gold2)">${mmss(G.nextAt-Date.now())}</b>. Stay at work, or the boss will be angry.</p>`;
+    }
+    p.innerHTML=`<div class="shiftbox"><div class="row2"><b>${j.n}</b><span class="mute small">Orders ${G.orders} · earned ${fmt(G.earned)}</span></div>
+      <div class="bossrow">${portrait(boss)}<div class="bubble">${G.say||'...'}</div></div>
+      <div class="row2" style="margin:8px 0 0"><span class="small mute">Warnings</span><span>${dots}</span></div>
+      ${body}
+      <button class="btn ghost ${G.busy?'off':''}" data-act="quitShift" style="margin-top:10px">Clock out and walk home</button></div>`;
     if(WK.working){const b=$('#wkbar');if(b){b.style.transition='none';b.style.width='0';void b.offsetWidth;b.style.transition='width 1.4s linear';b.style.width='100%';}}
   }
 }
@@ -1316,13 +1427,13 @@ ACT.eat=el=>{
   const f=FOODS[parseInt(el.dataset.i,10)];
   if(S.money<f.p)return toast('Not enough money.');
   if(S.hunger>=99)return toast('You are already full.');
-  S.money-=f.p;S.hunger=Math.min(100,S.hunger+f.h);save();renderHUD();toast('You ate: '+f.n+'.');
+  S.money-=f.p;S.hunger=Math.min(100,S.hunger+f.h);S.starve=0;save();renderHUD();toast('You ate: '+f.n+'.');
   ACT.openEat();
 };
 ACT.soup=()=>{
   if(S.money>=100)return toast('The soup kitchen is only for people with very little money.');
   if(SOUPLEFT>0)return toast('Please wait '+Math.ceil(SOUPLEFT/60)+' more minute(s).');
-  S.hunger=Math.min(100,S.hunger+20);S.lastSoup=Date.now();SOUPLEFT=CFG.SOUP_CD;save();renderHUD();toast('A kind cook gave you a bowl of rice. +20 hunger.');
+  S.hunger=Math.min(100,S.hunger+20);S.starve=0;S.lastSoup=Date.now();SOUPLEFT=CFG.SOUP_CD;save();renderHUD();toast('A kind cook gave you a bowl of rice. +20 hunger.');
 };
 ACT.openHome=()=>{
   let h=`<p class="mute small">Better homes give better pay. You live in: <b style="color:var(--text)">${HOMES[S.home].n}</b></p>`;
@@ -1347,12 +1458,15 @@ ACT.town=()=>toast('The shared town with real players comes in Part 2.');
 
 /* ---------- time, hunger, death ---------- */
 function tick(){
-  if(!S||!S.created||!S.alive||CUR!=='game')return;
-  S.hunger-=CFG.DECAY;S.secs++;
+  if(!S||!S.created||!S.alive)return;
+  advance(1);
+  if(S.dead){S.dead=false;die(false);return;}
+  S.secs++;
   if(SOUPLEFT>0)SOUPLEFT--;
-  if(S.hunger<=0){S.hunger=0;die(false);return;}
+  if(S.woke){S.woke=false;if(G.mode==='sleep'){G.mode='idle';townInit();renderPanel();}toast('You woke up fully rested.');}
+  if(!S.sleeping&&S.energy<=0&&CUR==='game'&&G.mode!=='sleep')collapse();
+  if(CUR==='game'){shiftTimers();renderHUD();}
   if(S.secs%5===0)save();
-  renderHUD();
 }
 function die(gaveUp){
   S.alive=false;S.hunger=0;S.deathBy=gaveUp?'gave up':'hunger';save();showDead();
